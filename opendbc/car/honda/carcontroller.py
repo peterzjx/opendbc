@@ -729,6 +729,10 @@ class CarController(CarControllerBase, MadsCarController, GasInterceptorCarContr
         can_sends.append((addr, dat, self.CAN.pt))
         can_sends.append((addr, dat, self.CAN.camera))
 
+    # TJA is a low-speed feature: above the factory LKAS threshold (~45 mph) drop STEER_DOWN_TO_ZERO
+    # so highway behaves like the pre-TJA (0c) build instead of running TJA at speed.
+    tja_active = self.tja_control and CS.out.vEgo < 20.0
+
     # Send steering command.
     if self.pt_steer_bypass is not None:
       # Panda firmware buffers bus-1 STEERING_CONTROL and triggers TX immediately after each radar
@@ -741,7 +745,7 @@ class CarController(CarControllerBase, MadsCarController, GasInterceptorCarContr
         self.pt_steer_bypass.update(CS.radar_steer_counters, self.pt_steer_last_request, CS.steer_control_active, feedback_valid)
         pt_counter = self.pt_steer_bypass.next_counter()
         can_sends.append(hondacan.create_steering_control(self.pt_steer_packer, self.CAN, apply_torque if pt_bypass_active else 0,
-                                                          pt_bypass_active, self.tja_control,
+                                                          pt_bypass_active, tja_active,
                                                           bus=self.CAN.pt, counter=pt_counter))
         self.pt_steer_bypass.sent(pt_counter)
       self.pt_steer_last_request = pt_bypass_active
@@ -749,10 +753,10 @@ class CarController(CarControllerBase, MadsCarController, GasInterceptorCarContr
       # Pin the bus-0 (radar side) counter to the camera's bus-2 counter: the phase the radar already
       # relays at highway. With no counter yet, create_steering_control lets the packer free-run.
       can_sends.append(hondacan.create_steering_control(self.camera_steer_packer, self.CAN, apply_torque,
-                                                        CC.latActive, self.tja_control,
+                                                        CC.latActive, tja_active,
                                                         bus=self.CAN.radar, counter=CS.camera_steer_counter))
     else:
-      can_sends.append(hondacan.create_steering_control(self.packer, self.CAN, apply_torque, CC.latActive, self.tja_control))
+      can_sends.append(hondacan.create_steering_control(self.packer, self.CAN, apply_torque, CC.latActive, tja_active))
 
     wind_brake_ms2 = np.interp(CS.out.vEgo, [0.0, 13.4, 22.4, 31.3, 40.2], [0.000, 0.049, 0.136, 0.267, 0.441]) # in m/s2 units
 
