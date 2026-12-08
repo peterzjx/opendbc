@@ -119,6 +119,10 @@ class HondaFlags(IntFlag):
   # Predictive variant: the panda firmware predicts the radar's next counter slot and transmits just
   # ahead of it, so our frame wins without a phase race. Implies the PT bypass machinery.
   BOSCH_PT_STEER_PREDICTIVE = 65536
+  # Camera counter alignment: pin the bus-0 (radar-side) STEERING_CONTROL counter to the camera's
+  # bus-2 counter, the phase the radar already relays at highway (see docs/route-0000001b-analysis.md).
+  # Host-only: uses the stock 0xE4-on-bus-0 TX right, no PT-bus injection.
+  BOSCH_CAMERA_STEER_ALIGN = 1 << 17
 
 
 # Car button codes
@@ -358,7 +362,7 @@ class CAR(Platforms):
     [HondaCarDocs("Acura TLX 2021-23", "All")],
     CarSpecs(wheelbase=2.87, steerRatio=14.0, centerToFrontRatio=0.43),
     {Bus.pt: 'honda_civic_hatchback_ex_2017_can_generated'},
-    flags=HondaFlags.BOSCH_ALT_RADAR | HondaFlags.BOSCH_PT_STEER_PREDICTIVE,
+    flags=HondaFlags.BOSCH_ALT_RADAR | HondaFlags.BOSCH_CAMERA_STEER_ALIGN,
   )
   # mid-model refresh
   ACURA_TLX_2G_MMR = HondaBoschCANFDPlatformConfig(

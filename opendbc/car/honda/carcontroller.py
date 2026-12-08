@@ -297,6 +297,13 @@ class CarController(CarControllerBase, MadsCarController, GasInterceptorCarContr
       self.pt_steer_packer = CANPacker(dbc_names[Bus.pt])
       self.pt_steer_last_request = False
 
+    # Camera counter alignment (see docs/route-0000001b-analysis.md): the bus-0 frame towards the
+    # radar is sent with the camera's bus-2 counter, the phase the radar already relays at highway.
+    # An explicit counter reseeds a packer's running counter, so this stream gets its own packer.
+    self.camera_steer_align = bool(CP.flags & HondaFlags.BOSCH_CAMERA_STEER_ALIGN) and not CP.openpilotLongitudinalControl
+    if self.camera_steer_align:
+      self.camera_steer_packer = CANPacker(dbc_names[Bus.pt])
+
     self.braking = False
     self.brake_steady = 0.
     self.brake_last = 0.
@@ -613,8 +620,9 @@ class CarController(CarControllerBase, MadsCarController, GasInterceptorCarContr
         (self.apply_brake_last > 0 or self.new_accel < 1e-5): # lower steer limits while braking
       brake_limit = float(233.0 / self.params.STEER_MAX)
       limited_torque = float(np.clip(limited_torque, -brake_limit, brake_limit))
-    self.last_torque = limited_torque if (CS.steer_control_active or
-                                          (self.pt_steer_bypass is not None and CC.latActive and CS.out.vEgo < 21.0)) else 0.0
+    lat_bypass_requesting = (self.pt_steer_bypass is not None or self.camera_steer_align) and \
+                            CC.latActive and CS.out.vEgo < 21.0
+    self.last_torque = limited_torque if (CS.steer_control_active or lat_bypass_requesting) else 0.0
 
     # *** apply brake hysteresis ***
     pre_limit_brake, self.braking, self.brake_steady = actuator_hysteresis(brake, self.braking, self.brake_steady)
@@ -737,7 +745,14 @@ class CarController(CarControllerBase, MadsCarController, GasInterceptorCarContr
                                                           bus=self.CAN.pt, counter=pt_counter))
         self.pt_steer_bypass.sent(pt_counter)
       self.pt_steer_last_request = pt_bypass_active
-    can_sends.append(hondacan.create_steering_control(self.packer, self.CAN, apply_torque, CC.latActive, self.tja_control))
+    if self.camera_steer_align:
+      # Pin the bus-0 (radar side) counter to the camera's bus-2 counter: the phase the radar already
+      # relays at highway. With no counter yet, create_steering_control lets the packer free-run.
+      can_sends.append(hondacan.create_steering_control(self.camera_steer_packer, self.CAN, apply_torque,
+                                                        CC.latActive, self.tja_control,
+                                                        bus=self.CAN.radar, counter=CS.camera_steer_counter))
+    else:
+      can_sends.append(hondacan.create_steering_control(self.packer, self.CAN, apply_torque, CC.latActive, self.tja_control))
 
     wind_brake_ms2 = np.interp(CS.out.vEgo, [0.0, 13.4, 22.4, 31.3, 40.2], [0.000, 0.049, 0.136, 0.267, 0.441]) # in m/s2 units
 

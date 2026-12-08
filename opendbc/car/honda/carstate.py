@@ -56,6 +56,11 @@ class CarState(CarStateBase, CarStateExt):
     self.pt_steer_bypass = bool(CP.flags & HondaFlags.BOSCH_PT_STEER_BYPASS) and not CP.openpilotLongitudinalControl
     self.radar_steer_counters: list[int] = []
 
+    # Camera counter alignment (see docs/route-0000001b-analysis.md): track the camera's bus-2
+    # STEERING_CONTROL counter so the car controller can pin its bus-0 frame to the same phase.
+    self.camera_steer_align = bool(CP.flags & HondaFlags.BOSCH_CAMERA_STEER_ALIGN) and not CP.openpilotLongitudinalControl
+    self.camera_steer_counter: int | None = None
+
     self.steer_status_values = defaultdict(lambda: "UNKNOWN", can_define.dv["STEER_STATUS"]["STEER_STATUS"])
 
     self.brake_switch_prev = False
@@ -200,6 +205,11 @@ class CarState(CarStateBase, CarStateExt):
       # every radar STEERING_CONTROL frame that arrived on the powertrain bus this tick, in order. openpilot's
       # own 0xE4 transmissions are not looped back as RX, so these are the radar's frames only.
       self.radar_steer_counters = [int(c) for c in cp.vl_all.get("STEERING_CONTROL", {}).get("COUNTER", [])]
+
+    if self.camera_steer_align:
+      # the camera's STEERING_CONTROL counter on bus 2, used to pin our bus-0 frame to the same phase
+      cam_counters = cp_cam.vl_all.get("STEERING_CONTROL", {}).get("COUNTER", [])
+      self.camera_steer_counter = int(cam_counters[-1]) if cam_counters else None
 
     if (self.CP.carFingerprint == CAR.ACURA_MDX_4G) and (steer_status == "TJA_LOW_SPEED_LOCKOUT"):
       ret.steerFaultPermanent = False
@@ -444,6 +454,9 @@ class CarState(CarStateBase, CarStateExt):
       # HUD_OBJECTS is polled by the HudObjectTracker, but not every radarless camera emits it,
       # so subscribe with NaN frequency to skip the alive/timeout checks.
       cam_messages += [("HUD_OBJECTS", float('nan'))]
+    if self.camera_steer_align:
+      # camera STEERING_CONTROL on bus 2, read via vl_all; NaN so it does not gate canValid
+      cam_messages += [("STEERING_CONTROL", float('nan'))]
     parsers = {
       Bus.pt: CANParser(DBC[CP.carFingerprint][Bus.pt], pt_messages, CanBus(CP).pt),
       Bus.cam: CANParser(DBC[CP.carFingerprint][Bus.pt], cam_messages, CanBus(CP).camera),

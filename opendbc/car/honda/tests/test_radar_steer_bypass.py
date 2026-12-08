@@ -241,22 +241,30 @@ class TestCarController(unittest.TestCase):
     return CarInterface(CP, CP_SP)
 
   def test_flag_limited_to_the_four_cars(self):
-    pt_flag = HondaFlags.BOSCH_PT_STEER_BYPASS | HondaFlags.BOSCH_PT_STEER_PREDICTIVE
+    pt_flag = (HondaFlags.BOSCH_PT_STEER_BYPASS | HondaFlags.BOSCH_PT_STEER_PREDICTIVE |
+               HondaFlags.BOSCH_CAMERA_STEER_ALIGN)
     flagged = {c for c in CAR if c.config.flags & pt_flag}
     self.assertEqual(flagged, set(BYPASS_CARS))
 
   def test_safety_param_only_with_stock_acc(self):
     pt_flags = HondaSafetyFlags.BOSCH_PT_STEER_BYPASS | HondaSafetyFlags.BOSCH_PT_STEER_PREDICTIVE
     for car in BYPASS_CARS:
-      expected = (HondaSafetyFlags.BOSCH_PT_STEER_PREDICTIVE
-                  if car.config.flags & HondaFlags.BOSCH_PT_STEER_PREDICTIVE
-                  else HondaSafetyFlags.BOSCH_PT_STEER_BYPASS)
-      self.assertTrue(self._interface(car, False).CP.safetyConfigs[-1].safetyParam & expected)
+      params = self._interface(car, False).CP.safetyConfigs[-1].safetyParam
+      if car.config.flags & HondaFlags.BOSCH_CAMERA_STEER_ALIGN:
+        # camera alignment only needs the stock 0xE4-on-bus-0 TX right, no bypass param
+        self.assertFalse(params & pt_flags)
+      else:
+        expected = (HondaSafetyFlags.BOSCH_PT_STEER_PREDICTIVE
+                    if car.config.flags & HondaFlags.BOSCH_PT_STEER_PREDICTIVE
+                    else HondaSafetyFlags.BOSCH_PT_STEER_BYPASS)
+        self.assertTrue(params & expected)
       self.assertFalse(self._interface(car, True).CP.safetyConfigs[-1].safetyParam & pt_flags)
     self.assertFalse(self._interface(CAR.HONDA_ACCORD, False).CP.safetyConfigs[-1].safetyParam & pt_flags)
 
   def test_steering_control_sent_on_both_buses_tracking_the_radar(self):
     for car in BYPASS_CARS:
+      if car.config.flags & HondaFlags.BOSCH_CAMERA_STEER_ALIGN:
+        continue  # no bus-1 frame in this mode; covered by test_camera_align_pins_bus0_counter
       with self.subTest(car=car):
         CI = self._interface(car, alpha_long=False)
         radar = CANPacker(DBC[car][Bus.pt])
@@ -285,6 +293,28 @@ class TestCarController(unittest.TestCase):
         # the bus-0 stream towards the radar keeps its own continuous counter, undisturbed by the pinned one
         for prev, cur in zip(bus0_counters[:-1], bus0_counters[1:], strict=True):
           self.assertEqual(cur, (prev + 1) % COUNTER_MOD)
+
+  def test_camera_align_pins_bus0_counter(self):
+    car = CAR.ACURA_TLX_2G
+    CI = self._interface(car, alpha_long=False)
+    self.assertTrue(CI.CC.camera_steer_align)
+    self.assertIsNone(CI.CC.pt_steer_bypass)
+    cam = CANPacker(DBC[car][Bus.pt])
+    CC = structs.CarControl()
+    CC.enabled = True
+    CC.latActive = True
+    CC = CC.as_reader()
+    CC_SP = structs.CarControlSP()
+    now_nanos = 0
+    for cam_counter in (0, 1, 2, 3):
+      frame = cam.make_can_msg("STEERING_CONTROL", 2, {"COUNTER": cam_counter, "STEER_TORQUE_REQUEST": 0})
+      CI.update([(now_nanos, [CanData(frame[0], frame[1], 2)])])
+      _, can_sends = CI.apply(CC, CC_SP, now_nanos)
+      steer = [m for m in can_sends if m[0] == STEERING_CONTROL]
+      self.assertEqual(len(steer), 1)
+      self.assertEqual(steer[0][2], 0)  # bus 0, radar side
+      self.assertEqual(steer_counter(steer[0][1]), cam_counter)
+      now_nanos += int(DT_CTRL * 1e9)
 
   def test_no_bypass_with_openpilot_longitudinal(self):
     CI = self._interface(CAR.ACURA_MDX_4G, alpha_long=True)

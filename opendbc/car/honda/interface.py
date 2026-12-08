@@ -181,7 +181,8 @@ class CarInterface(CarInterfaceBase):
       CarInterfaceBase.configure_torque_tune(candidate, ret.lateralTuning)
       CarControllerParams.BOSCH_GAS_LOOKUP_V = [0, 2000]
       if not ret.openpilotLongitudinalControl:
-        if ret.flags & (HondaFlags.BOSCH_PT_STEER_BYPASS | HondaFlags.BOSCH_PT_STEER_PREDICTIVE):
+        if ret.flags & (HondaFlags.BOSCH_PT_STEER_BYPASS | HondaFlags.BOSCH_PT_STEER_PREDICTIVE |
+                        HondaFlags.BOSCH_CAMERA_STEER_ALIGN):
           ret.minSteerSpeed = 3.5 * CV.MPH_TO_MS
         else:
           # When using stock ACC, the radar intercepts and filters steering commands the EPS would otherwise accept
@@ -217,7 +218,8 @@ class CarInterface(CarInterfaceBase):
       ret.steerActuatorDelay = 0.15
       CarControllerParams.BOSCH_GAS_LOOKUP_V = [0, 2000]
       if not ret.openpilotLongitudinalControl:
-        if ret.flags & (HondaFlags.BOSCH_PT_STEER_BYPASS | HondaFlags.BOSCH_PT_STEER_PREDICTIVE):
+        if ret.flags & (HondaFlags.BOSCH_PT_STEER_BYPASS | HondaFlags.BOSCH_PT_STEER_PREDICTIVE |
+                        HondaFlags.BOSCH_CAMERA_STEER_ALIGN):
           ret.minSteerSpeed = 3.5 * CV.MPH_TO_MS
         else:
           # When using stock ACC, the radar intercepts and filters steering commands the EPS would otherwise accept
