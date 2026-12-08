@@ -186,7 +186,11 @@ class CarState(CarStateBase, CarStateExt):
     ret.seatbeltUnlatched = bool(cp.vl["SEATBELT_STATUS"]["SEATBELT_DRIVER_LAMP"] or not cp.vl["SEATBELT_STATUS"]["SEATBELT_DRIVER_LATCHED"])
 
     steer_status = self.steer_status_values[cp.vl[self.steer_status_msg]["STEER_STATUS"]]
-    ret.steerFaultPermanent = steer_status not in ("NORMAL", "NO_TORQUE_ALERT_1", "NO_TORQUE_ALERT_2", "LOW_SPEED_LOCKOUT", "TMP_FAULT")
+    # TJA low-speed lockout is a normal state when TJA is enabled: the EPS refuses TJA below its
+    # minimum speed. It must not latch a permanent fault (this is the TLX "LKAS Fault" when TJA was on).
+    tja_low_speed_lockout = bool(self.CP.flags & HondaFlags.BOSCH_TJA_CONTROL) and (steer_status == "TJA_LOW_SPEED_LOCKOUT")
+    ret.steerFaultPermanent = (steer_status not in ("NORMAL", "NO_TORQUE_ALERT_1", "NO_TORQUE_ALERT_2",
+                                                    "LOW_SPEED_LOCKOUT", "TMP_FAULT")) and not tja_low_speed_lockout
     if self.CP.flags & (HondaFlags.BOSCH_ALT_RADAR | HondaFlags.BOSCH_CANFD):
       # TODO: See if this logic works for all other Honda
       min_steer_speed = max(CarControllerParams.STEER_GLOBAL_MIN_SPEED, self.CP.minSteerSpeed)
@@ -212,6 +216,9 @@ class CarState(CarStateBase, CarStateExt):
       self.camera_steer_counter = int(cam_counters[-1]) if cam_counters else None
 
     if (self.CP.carFingerprint == CAR.ACURA_MDX_4G) and (steer_status == "TJA_LOW_SPEED_LOCKOUT"):
+      ret.steerFaultPermanent = False
+      ret.steerFaultTemporary = False
+    elif tja_low_speed_lockout:
       ret.steerFaultPermanent = False
       ret.steerFaultTemporary = False
 
