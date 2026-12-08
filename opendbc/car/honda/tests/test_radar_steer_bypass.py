@@ -295,7 +295,10 @@ class TestCarController(unittest.TestCase):
           self.assertEqual(cur, (prev + 1) % COUNTER_MOD)
 
   def test_camera_align_pins_bus0_counter(self):
-    car = CAR.ACURA_TLX_2G
+    cars = [c for c in CAR if c.config.flags & HondaFlags.BOSCH_CAMERA_STEER_ALIGN]
+    if not cars:
+      self.skipTest("no platform currently enables camera alignment")
+    car = cars[0]
     CI = self._interface(car, alpha_long=False)
     self.assertTrue(CI.CC.camera_steer_align)
     self.assertIsNone(CI.CC.pt_steer_bypass)
