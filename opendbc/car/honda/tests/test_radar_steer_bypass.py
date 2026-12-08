@@ -241,14 +241,19 @@ class TestCarController(unittest.TestCase):
     return CarInterface(CP, CP_SP)
 
   def test_flag_limited_to_the_four_cars(self):
-    flagged = {c for c in CAR if c.config.flags & HondaFlags.BOSCH_PT_STEER_BYPASS}
+    pt_flag = HondaFlags.BOSCH_PT_STEER_BYPASS | HondaFlags.BOSCH_PT_STEER_PREDICTIVE
+    flagged = {c for c in CAR if c.config.flags & pt_flag}
     self.assertEqual(flagged, set(BYPASS_CARS))
 
   def test_safety_param_only_with_stock_acc(self):
+    pt_flags = HondaSafetyFlags.BOSCH_PT_STEER_BYPASS | HondaSafetyFlags.BOSCH_PT_STEER_PREDICTIVE
     for car in BYPASS_CARS:
-      self.assertTrue(self._interface(car, False).CP.safetyConfigs[-1].safetyParam & HondaSafetyFlags.BOSCH_PT_STEER_BYPASS)
-      self.assertFalse(self._interface(car, True).CP.safetyConfigs[-1].safetyParam & HondaSafetyFlags.BOSCH_PT_STEER_BYPASS)
-    self.assertFalse(self._interface(CAR.HONDA_ACCORD, False).CP.safetyConfigs[-1].safetyParam & HondaSafetyFlags.BOSCH_PT_STEER_BYPASS)
+      expected = (HondaSafetyFlags.BOSCH_PT_STEER_PREDICTIVE
+                  if car.config.flags & HondaFlags.BOSCH_PT_STEER_PREDICTIVE
+                  else HondaSafetyFlags.BOSCH_PT_STEER_BYPASS)
+      self.assertTrue(self._interface(car, False).CP.safetyConfigs[-1].safetyParam & expected)
+      self.assertFalse(self._interface(car, True).CP.safetyConfigs[-1].safetyParam & pt_flags)
+    self.assertFalse(self._interface(CAR.HONDA_ACCORD, False).CP.safetyConfigs[-1].safetyParam & pt_flags)
 
   def test_steering_control_sent_on_both_buses_tracking_the_radar(self):
     for car in BYPASS_CARS:

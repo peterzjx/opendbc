@@ -292,7 +292,7 @@ class CarController(CarControllerBase, MadsCarController, GasInterceptorCarContr
     # reseeds the packer's running counter for 0xE4, so it gets a packer of its own: the bus-0 stream towards the
     # radar must keep its own continuous counter or the radar rejects it.
     self.pt_steer_bypass = None
-    if CP.flags & HondaFlags.BOSCH_PT_STEER_BYPASS and not CP.openpilotLongitudinalControl:
+    if CP.flags & (HondaFlags.BOSCH_PT_STEER_BYPASS | HondaFlags.BOSCH_PT_STEER_PREDICTIVE) and not CP.openpilotLongitudinalControl:
       self.pt_steer_bypass = RadarSteerBypass()
       self.pt_steer_packer = CANPacker(dbc_names[Bus.pt])
       self.pt_steer_last_request = False
@@ -613,7 +613,8 @@ class CarController(CarControllerBase, MadsCarController, GasInterceptorCarContr
         (self.apply_brake_last > 0 or self.new_accel < 1e-5): # lower steer limits while braking
       brake_limit = float(233.0 / self.params.STEER_MAX)
       limited_torque = float(np.clip(limited_torque, -brake_limit, brake_limit))
-    self.last_torque = limited_torque if CS.steer_control_active else 0.0
+    self.last_torque = limited_torque if (CS.steer_control_active or
+                                          (self.pt_steer_bypass is not None and CC.latActive and CS.out.vEgo < 21.0)) else 0.0
 
     # *** apply brake hysteresis ***
     pre_limit_brake, self.braking, self.brake_steady = actuator_hysteresis(brake, self.braking, self.brake_steady)

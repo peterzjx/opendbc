@@ -85,6 +85,8 @@ class HondaSafetyFlags(IntFlag):
   NO_ENGINE_DATA_MSG = 128
   # Bosch stock ACC: STEERING_CONTROL is also sent directly on the powertrain bus (see radar_steer_bypass.py)
   BOSCH_PT_STEER_BYPASS = 256
+  # Same TX rights, but the panda firmware fires ahead of the radar's next slot (predictive phase lock)
+  BOSCH_PT_STEER_PREDICTIVE = 512
 
 
 class HondaFlags(IntFlag):
@@ -114,6 +116,9 @@ class HondaFlags(IntFlag):
   # torque below ~70 kph, so openpilot also sends it directly on the powertrain bus, racing the radar's
   # copy for the counter the EPS accepts first (see radar_steer_bypass.py)
   BOSCH_PT_STEER_BYPASS = 32768
+  # Predictive variant: the panda firmware predicts the radar's next counter slot and transmits just
+  # ahead of it, so our frame wins without a phase race. Implies the PT bypass machinery.
+  BOSCH_PT_STEER_PREDICTIVE = 65536
 
 
 # Car button codes
@@ -353,7 +358,7 @@ class CAR(Platforms):
     [HondaCarDocs("Acura TLX 2021-23", "All")],
     CarSpecs(wheelbase=2.87, steerRatio=14.0, centerToFrontRatio=0.43),
     {Bus.pt: 'honda_civic_hatchback_ex_2017_can_generated'},
-    flags=HondaFlags.BOSCH_ALT_RADAR | HondaFlags.BOSCH_PT_STEER_BYPASS,
+    flags=HondaFlags.BOSCH_ALT_RADAR | HondaFlags.BOSCH_PT_STEER_PREDICTIVE,
   )
   # mid-model refresh
   ACURA_TLX_2G_MMR = HondaBoschCANFDPlatformConfig(

@@ -669,6 +669,9 @@ static safety_config honda_bosch_init(uint16_t param) {
   const uint16_t HONDA_PARAM_BOSCH_CANFD = 16;
   const uint16_t HONDA_PARAM_NO_ENGINE_DATA_MSG = 128;
   const uint16_t HONDA_PARAM_PT_STEER_BYPASS = 256;
+  // Same TX rights as the PT bypass, but the panda firmware times the bus-1 frame ahead of the
+  // radar's next slot instead of a fixed delay after the previous one (see can_common.h).
+  const uint16_t HONDA_PARAM_PT_STEER_PREDICTIVE = 512;
 
   // Bosch radarless and CAN-FD have the powertrain bus on bus 0
   static RxCheck honda_bosch_pt0_rx_checks[] = {
@@ -704,6 +707,7 @@ static safety_config honda_bosch_init(uint16_t param) {
   honda_bosch_canfd = GET_FLAG(param, HONDA_PARAM_BOSCH_CANFD);
   honda_no_engine_data_msg = GET_FLAG(param, HONDA_PARAM_NO_ENGINE_DATA_MSG);
   const bool honda_bosch_pt_steer_bypass = GET_FLAG(param, HONDA_PARAM_PT_STEER_BYPASS);
+  const bool honda_bosch_pt_steer_predictive = GET_FLAG(param, HONDA_PARAM_PT_STEER_PREDICTIVE);
   honda_abs_prev_fl = 0U;
   honda_abs_prev_fr = 0U;
   honda_abs_prev_rl = 0U;
@@ -751,7 +755,7 @@ static safety_config honda_bosch_init(uint16_t param) {
   } else {
     if (honda_bosch_long) {
       SET_TX_MSGS(HONDA_BOSCH_LONG_TX_MSGS, ret);
-    } else if (honda_bosch_pt_steer_bypass) {
+    } else if (honda_bosch_pt_steer_bypass || honda_bosch_pt_steer_predictive) {
       SET_TX_MSGS(HONDA_BOSCH_PT_STEER_BYPASS_TX_MSGS, ret);
     } else {
       SET_TX_MSGS(HONDA_BOSCH_TX_MSGS, ret);

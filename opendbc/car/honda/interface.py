@@ -181,7 +181,7 @@ class CarInterface(CarInterfaceBase):
       CarInterfaceBase.configure_torque_tune(candidate, ret.lateralTuning)
       CarControllerParams.BOSCH_GAS_LOOKUP_V = [0, 2000]
       if not ret.openpilotLongitudinalControl:
-        if ret.flags & HondaFlags.BOSCH_PT_STEER_BYPASS:
+        if ret.flags & (HondaFlags.BOSCH_PT_STEER_BYPASS | HondaFlags.BOSCH_PT_STEER_PREDICTIVE):
           ret.minSteerSpeed = 3.5 * CV.MPH_TO_MS
         else:
           # When using stock ACC, the radar intercepts and filters steering commands the EPS would otherwise accept
@@ -217,7 +217,7 @@ class CarInterface(CarInterfaceBase):
       ret.steerActuatorDelay = 0.15
       CarControllerParams.BOSCH_GAS_LOOKUP_V = [0, 2000]
       if not ret.openpilotLongitudinalControl:
-        if ret.flags & HondaFlags.BOSCH_PT_STEER_BYPASS:
+        if ret.flags & (HondaFlags.BOSCH_PT_STEER_BYPASS | HondaFlags.BOSCH_PT_STEER_PREDICTIVE):
           ret.minSteerSpeed = 3.5 * CV.MPH_TO_MS
         else:
           # When using stock ACC, the radar intercepts and filters steering commands the EPS would otherwise accept
@@ -287,7 +287,9 @@ class CarInterface(CarInterfaceBase):
       ret.safetyConfigs[-1].safetyParam |= HondaSafetyFlags.RLX_STEER_BRIDGE.value
     # Only with stock ACC: with openpilot longitudinal the radar is disabled and STEERING_CONTROL already
     # goes straight to the powertrain bus (see CanBus.lkas), so there is no radar copy to race
-    if ret.flags & HondaFlags.BOSCH_PT_STEER_BYPASS and not ret.openpilotLongitudinalControl:
+    if ret.flags & HondaFlags.BOSCH_PT_STEER_PREDICTIVE and not ret.openpilotLongitudinalControl:
+      ret.safetyConfigs[-1].safetyParam |= HondaSafetyFlags.BOSCH_PT_STEER_PREDICTIVE.value
+    elif ret.flags & HondaFlags.BOSCH_PT_STEER_BYPASS and not ret.openpilotLongitudinalControl:
       ret.safetyConfigs[-1].safetyParam |= HondaSafetyFlags.BOSCH_PT_STEER_BYPASS.value
 
     # min speed to enable ACC. if car can do stop and go, then set enabling speed
