@@ -746,7 +746,8 @@ class CarController(CarControllerBase, MadsCarController, GasInterceptorCarContr
         pt_counter = self.pt_steer_bypass.next_counter()
         can_sends.append(hondacan.create_steering_control(self.pt_steer_packer, self.CAN, apply_torque if pt_bypass_active else 0,
                                                           pt_bypass_active, tja_active,
-                                                          bus=self.CAN.pt, counter=pt_counter))
+                                                          bus=self.CAN.pt, counter=pt_counter,
+                                                          control_state=2 if pt_bypass_active else 1))
         self.pt_steer_bypass.sent(pt_counter)
       self.pt_steer_last_request = pt_bypass_active
     if self.camera_steer_align:
@@ -754,9 +755,11 @@ class CarController(CarControllerBase, MadsCarController, GasInterceptorCarContr
       # relays at highway. With no counter yet, create_steering_control lets the packer free-run.
       can_sends.append(hondacan.create_steering_control(self.camera_steer_packer, self.CAN, apply_torque,
                                                         CC.latActive, tja_active,
-                                                        bus=self.CAN.radar, counter=CS.camera_steer_counter))
+                                                        bus=self.CAN.radar, counter=CS.camera_steer_counter,
+                                                        control_state=2 if CC.latActive else 1))
     else:
-      can_sends.append(hondacan.create_steering_control(self.packer, self.CAN, apply_torque, CC.latActive, tja_active))
+      can_sends.append(hondacan.create_steering_control(self.packer, self.CAN, apply_torque, CC.latActive, tja_active,
+                                                        control_state=2 if CC.latActive else 1))
 
     wind_brake_ms2 = np.interp(CS.out.vEgo, [0.0, 13.4, 22.4, 31.3, 40.2], [0.000, 0.049, 0.136, 0.267, 0.441]) # in m/s2 units
 

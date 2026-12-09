@@ -368,7 +368,7 @@ class CAR(Platforms):
     [HondaCarDocs("Acura TLX 2021-23", "All")],
     CarSpecs(wheelbase=2.87, steerRatio=14.0, centerToFrontRatio=0.43),
     {Bus.pt: 'honda_civic_hatchback_ex_2017_can_generated'},
-    flags=HondaFlags.BOSCH_ALT_RADAR | HondaFlags.BOSCH_TJA_CONTROL | HondaFlags.BOSCH_PT_STEER_BYPASS,
+    flags=HondaFlags.BOSCH_ALT_RADAR | HondaFlags.BOSCH_PT_STEER_BYPASS,
   )
   # mid-model refresh
   ACURA_TLX_2G_MMR = HondaBoschCANFDPlatformConfig(

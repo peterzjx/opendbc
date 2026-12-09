@@ -121,11 +121,14 @@ def create_acc_commands(packer, CAN, enabled, active, accel, gas, stopping_count
   return commands
 
 
-def create_steering_control(packer, CAN, apply_torque, lkas_active, tja_control, bus=None, counter=None):
+def create_steering_control(packer, CAN, apply_torque, lkas_active, tja_control, bus=None, counter=None, control_state=None):
   values = {
     "STEER_TORQUE": apply_torque if lkas_active else 0,
     "STEER_TORQUE_REQUEST": lkas_active,
   }
+
+  if control_state is not None:
+    values["CONTROL_STATE"] = control_state
 
   if tja_control:
     values["STEER_DOWN_TO_ZERO"] = lkas_active
