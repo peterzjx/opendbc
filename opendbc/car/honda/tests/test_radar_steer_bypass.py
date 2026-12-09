@@ -242,7 +242,7 @@ class TestCarController(unittest.TestCase):
 
   def test_flag_limited_to_the_four_cars(self):
     pt_flag = (HondaFlags.BOSCH_PT_STEER_BYPASS | HondaFlags.BOSCH_PT_STEER_PREDICTIVE |
-               HondaFlags.BOSCH_CAMERA_STEER_ALIGN)
+               HondaFlags.BOSCH_CAMERA_STEER_ALIGN | HondaFlags.BOSCH_RADAR_INPUT_MITM)
     flagged = {c for c in CAR if c.config.flags & pt_flag}
     self.assertEqual(flagged, set(BYPASS_CARS))
 
@@ -250,7 +250,10 @@ class TestCarController(unittest.TestCase):
     pt_flags = HondaSafetyFlags.BOSCH_PT_STEER_BYPASS | HondaSafetyFlags.BOSCH_PT_STEER_PREDICTIVE
     for car in BYPASS_CARS:
       params = self._interface(car, False).CP.safetyConfigs[-1].safetyParam
-      if car.config.flags & HondaFlags.BOSCH_CAMERA_STEER_ALIGN:
+      if car.config.flags & HondaFlags.BOSCH_RADAR_INPUT_MITM:
+        self.assertTrue(params & HondaSafetyFlags.BOSCH_RADAR_INPUT_MITM)
+        self.assertFalse(params & pt_flags)
+      elif car.config.flags & HondaFlags.BOSCH_CAMERA_STEER_ALIGN:
         # camera alignment only needs the stock 0xE4-on-bus-0 TX right, no bypass param
         self.assertFalse(params & pt_flags)
       else:
@@ -263,8 +266,8 @@ class TestCarController(unittest.TestCase):
 
   def test_steering_control_sent_on_both_buses_tracking_the_radar(self):
     for car in BYPASS_CARS:
-      if car.config.flags & HondaFlags.BOSCH_CAMERA_STEER_ALIGN:
-        continue  # no bus-1 frame in this mode; covered by test_camera_align_pins_bus0_counter
+      if car.config.flags & (HondaFlags.BOSCH_CAMERA_STEER_ALIGN | HondaFlags.BOSCH_RADAR_INPUT_MITM):
+        continue  # no bus-1 frame in these modes
       with self.subTest(car=car):
         CI = self._interface(car, alpha_long=False)
         radar = CANPacker(DBC[car][Bus.pt])
@@ -293,6 +296,25 @@ class TestCarController(unittest.TestCase):
         # the bus-0 stream towards the radar keeps its own continuous counter, undisturbed by the pinned one
         for prev, cur in zip(bus0_counters[:-1], bus0_counters[1:], strict=True):
           self.assertEqual(cur, (prev + 1) % COUNTER_MOD)
+
+  def test_radar_input_mitm_sends_only_bus0(self):
+    cars = [c for c in CAR if c.config.flags & HondaFlags.BOSCH_RADAR_INPUT_MITM]
+    if not cars:
+      self.skipTest("no platform currently enables radar-input MITM")
+    car = cars[0]
+    CI = self._interface(car, alpha_long=False)
+    self.assertTrue(CI.CP.safetyConfigs[-1].safetyParam & HondaSafetyFlags.BOSCH_RADAR_INPUT_MITM)
+    self.assertIsNone(CI.CC.pt_steer_bypass)
+    CC = structs.CarControl()
+    CC.enabled = True
+    CC.latActive = True
+    CC = CC.as_reader()
+    CC_SP = structs.CarControlSP()
+    CI.update([])
+    _, can_sends = CI.apply(CC, CC_SP, 0)
+    steer = [m for m in can_sends if m[0] == STEERING_CONTROL]
+    self.assertEqual(len(steer), 1)
+    self.assertEqual(steer[0][2], 0)  # bus 0 (towards the radar) only
 
   def test_camera_align_pins_bus0_counter(self):
     cars = [c for c in CAR if c.config.flags & HondaFlags.BOSCH_CAMERA_STEER_ALIGN]

@@ -87,6 +87,9 @@ class HondaSafetyFlags(IntFlag):
   BOSCH_PT_STEER_BYPASS = 256
   # Same TX rights, but the panda firmware fires ahead of the radar's next slot (predictive phase lock)
   BOSCH_PT_STEER_PREDICTIVE = 512
+  # Drop the camera's 0xE4 on its way to the radar while openpilot is steering, so the radar only
+  # sees/re-authors openpilot's bus-0 STEERING_CONTROL (radar-input MITM).
+  BOSCH_RADAR_INPUT_MITM = 1024
 
 
 class HondaFlags(IntFlag):
@@ -123,6 +126,9 @@ class HondaFlags(IntFlag):
   # bus-2 counter, the phase the radar already relays at highway (see docs/route-0000001b-analysis.md).
   # Host-only: uses the stock 0xE4-on-bus-0 TX right, no PT-bus injection.
   BOSCH_CAMERA_STEER_ALIGN = 1 << 17
+  # Radar-input MITM: the panda drops the camera's 0xE4 to the radar while openpilot steers, so the
+  # radar re-authors our frame. No bus-1 injection; uses the stock 0xE4-on-bus-0 TX right.
+  BOSCH_RADAR_INPUT_MITM = 1 << 18
 
 
 # Car button codes
@@ -362,7 +368,7 @@ class CAR(Platforms):
     [HondaCarDocs("Acura TLX 2021-23", "All")],
     CarSpecs(wheelbase=2.87, steerRatio=14.0, centerToFrontRatio=0.43),
     {Bus.pt: 'honda_civic_hatchback_ex_2017_can_generated'},
-    flags=HondaFlags.BOSCH_ALT_RADAR | HondaFlags.BOSCH_TJA_CONTROL | HondaFlags.BOSCH_PT_STEER_BYPASS,
+    flags=HondaFlags.BOSCH_ALT_RADAR | HondaFlags.BOSCH_TJA_CONTROL | HondaFlags.BOSCH_RADAR_INPUT_MITM,
   )
   # mid-model refresh
   ACURA_TLX_2G_MMR = HondaBoschCANFDPlatformConfig(

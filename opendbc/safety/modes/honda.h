@@ -60,6 +60,7 @@ static bool honda_fwd_brake = false;
 static bool honda_bosch_long = false;
 static bool honda_bosch_radarless = false;
 static bool honda_bosch_canfd = false;
+static bool honda_radar_input_mitm = false;
 static bool honda_nidec_hybrid = false;
 static bool honda_stock_longitudinal = false;
 static bool honda_no_engine_data_msg = false;
@@ -672,6 +673,8 @@ static safety_config honda_bosch_init(uint16_t param) {
   // Same TX rights as the PT bypass, but the panda firmware times the bus-1 frame ahead of the
   // radar's next slot instead of a fixed delay after the previous one (see can_common.h).
   const uint16_t HONDA_PARAM_PT_STEER_PREDICTIVE = 512;
+  // Drop the camera's 0xE4 on its way to the radar while openpilot is steering (radar-input MITM).
+  const uint16_t HONDA_PARAM_RADAR_INPUT_MITM = 1024;
 
   // Bosch radarless and CAN-FD have the powertrain bus on bus 0
   static RxCheck honda_bosch_pt0_rx_checks[] = {
@@ -708,6 +711,7 @@ static safety_config honda_bosch_init(uint16_t param) {
   honda_no_engine_data_msg = GET_FLAG(param, HONDA_PARAM_NO_ENGINE_DATA_MSG);
   const bool honda_bosch_pt_steer_bypass = GET_FLAG(param, HONDA_PARAM_PT_STEER_BYPASS);
   const bool honda_bosch_pt_steer_predictive = GET_FLAG(param, HONDA_PARAM_PT_STEER_PREDICTIVE);
+  honda_radar_input_mitm = GET_FLAG(param, HONDA_PARAM_RADAR_INPUT_MITM);
   honda_abs_prev_fl = 0U;
   honda_abs_prev_fr = 0U;
   honda_abs_prev_rl = 0U;
@@ -788,6 +792,12 @@ const safety_hooks honda_nidec_hooks = {
 
 static bool honda_bosch_fwd_hook(int bus_num, int addr) {
   bool block_msg = false;
+
+  // Radar-input MITM: while openpilot is steering, drop the camera's LKAS frame on its way to the
+  // radar so the radar only re-evaluates/re-authors openpilot's bus-0 STEERING_CONTROL.
+  if (honda_radar_input_mitm && controls_allowed_lateral && (bus_num == 2) && (addr == 0xE4)) {
+    block_msg = true;
+  }
 
   // On radarless and CAN FD, OP takes over SCM_BUTTONS (0x296) towards the camera when engaged, to
   // auto-disable stock LKAS and block the driver's LKAS button (the touch-steering-wheel timer would
